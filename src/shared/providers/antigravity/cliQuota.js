@@ -36,6 +36,10 @@ function findAgy(env) {
   const home = env.HOME || env.USERPROFILE;
   if (home) dirs.push(path.join(home, '.local', 'bin'));
   if (process.platform === 'darwin') dirs.push('/opt/homebrew/bin', '/usr/local/bin');
+  if (process.platform === 'win32') {
+    const localAppData = env.LOCALAPPDATA || env.LocalAppData || (home ? path.join(home, 'AppData', 'Local') : '');
+    if (localAppData) dirs.push(path.join(localAppData, 'agy', 'bin'));
+  }
   const name = process.platform === 'win32' ? 'agy.exe' : 'agy';
   return dirs.filter(dir => path.isAbsolute(dir)).map(dir => path.join(dir, name))
     .find(file => fs.existsSync(file));

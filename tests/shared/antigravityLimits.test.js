@@ -1455,3 +1455,30 @@ test('omitted Antigravity quota source defaults to CLI-only and skips RPC and OA
   assert.deepEqual(runtime.getSnapshot().providers.map(row => row.source), ['cli']);
   assert.equal(runtime.getSnapshot().providers[0].windows[0].remainingPercent, 75);
 });
+
+test('readAntigravityCliQuota falls back to Windows LOCALAPPDATA agy bin directory', { skip: process.platform !== 'win32' }, async (t) => {
+  const { readAntigravityCliQuota } = require('../../src/shared/providers/antigravity/cliQuota');
+  const localAppData = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-agy-localappdata-'));
+  const agyBin = path.join(localAppData, 'agy', 'bin');
+  fs.mkdirSync(agyBin, { recursive: true });
+  const expectedExe = path.join(agyBin, 'agy.exe');
+  fs.writeFileSync(expectedExe, '');
+  t.after(() => fs.rmSync(localAppData, { recursive: true, force: true }));
+
+  const seenCommands = [];
+  const report = JSON.stringify({
+    status: 'SUCCESS',
+    num_turns: 0,
+    command: { data: { groups: [{ name: 'Gemini Models', buckets: [{ window: 'weekly', remaining_fraction: 0.8 }] }] } }
+  });
+  const reading = await readAntigravityCliQuota({
+    env: { PATH: '', LOCALAPPDATA: localAppData },
+    execFile(command, args, _options, callback) {
+      seenCommands.push(command);
+      queueMicrotask(() => callback(null, args[0] === '--version' ? '1.5.25' : report));
+      return { kill: () => {} };
+    }
+  });
+  assert.deepEqual(seenCommands, [expectedExe, expectedExe]);
+  assert.equal(reading.windows[0].remainingFraction, 0.8);
+});
